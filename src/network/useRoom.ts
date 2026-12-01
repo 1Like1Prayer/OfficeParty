@@ -8,6 +8,7 @@ import {
   KICKED_CODE,
   PARTY_ROOM_NAME,
   type JoinOptions,
+  type JoinStandaloneReply,
   type LaunchStandaloneReply,
   type LeaderboardPayload,
   type PlaylistMode,
@@ -212,13 +213,18 @@ export function useRoom(): UseRoomResult {
       const me = party.players.find((player) => player.playerId === connection.playerId)
       gameJoining.current = true
       try {
+        // Not straight from a launch: ask the party for a ticket, which carries the owner
+        // token for the party's owner, so stepping out to the party and back keeps them in charge.
+        const ticket: JoinStandaloneReply = ownerToken === undefined
+          ? await connection.request<JoinStandaloneReply>(ClientRequest.JoinStandalone)
+          : { roomCode, ownerToken }
         const options: JoinOptions = {
           protocolVersion: PROTOCOL_VERSION,
           name: me?.name,
           avatar: me?.avatar,
-          ...(ownerToken === undefined ? {} : { ownerToken }),
+          ...(ticket.ownerToken === undefined ? {} : { ownerToken: ticket.ownerToken }),
         }
-        const joined = await client.joinById(roomCode, options)
+        const joined = await client.joinById(ticket.roomCode, options)
         await enterGame(joined, party.roomCode)
       } catch (failure) {
         raise(describeJoinError(failure).message, connection.getSnapshot().room)
